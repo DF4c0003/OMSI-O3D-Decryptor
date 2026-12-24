@@ -1,0 +1,54 @@
+{
+  "tool": {
+    "name": "OMSI O3D Decryptor",
+    "version": "1.1.1"
+  },
+  "generated_at": "2026-12-24 21:18:41",
+  "results": [
+    {
+      "input": "E:\\SteamLibrary\\steamapps\\common\\OMSI 2\\Vehicles\\MAN_NL_NG\\Model\\EN92\\EN92_wagenkasten.o3d",
+      "output": "omsi_o3d_decryptor\\output\\EN92_wagenkasten.decrypted.o3d",
+      "status": "decrypted",
+      "changed": true,
+      "sha256_before": "2632fc681cea4adfe40c4c055dd97bcdc13b2abbb768e72bc7ce94e1205a053e",
+      "input_size": 242508,
+      "changed_bytes": 61904,
+      "version": 5,
+      "flags": 2,
+      "key_before": "0x00000000",
+      "key_after": "0xFFFFFFFF",
+      "vertex_count": 6054,
+      "triangle_count": 6073,
+      "material_count": 2,
+      "stats": {
+        "algorithm": "OMSI O3D vertex scramble / openOMSI omsi-o3d compatible",
+        "vertex_count_mod_65000": 6054,
+        "state_modulus": 8000,
+        "seed_mode": "key_zero_alt",
+        "alt_encryption_seed": true,
+        "fixed_seed": 304,
+        "derived_initial_state": 304,
+        "last_state": 4956,
+        "last_b": 28,
+        "key_before": "0x00000000",
+        "key_after": "0xFFFFFFFF"
+      },
+      "sha256_after": "bdc479b41c1a81be0190005359dc8be2489eafb952a0e0c41f3ca71fd822fced",
+      "output_size": 242508,
+      "obj": {
+        "obj": "omsi_o3d_decryptor\\output\\EN92_wagenkasten.decrypted.obj",
+        "mtl": "omsi_o3d_decryptor\\output\\EN92_wagenkasten.decrypted.mtl",
+        "vertices": 6054,
+        "triangles": 6073,
+        "materials": 2,
+        "textures_copied": [
+          "EN92_1.png"
+        ],
+        "textures_converted_from_tga": [
+          "EN92_1.png"
+        ],
+        "textures_missing": []
+      }
+    }
+  ]
+}
