@@ -166,10 +166,9 @@ python .\o3d_decrypt.py "E:\...\Model" -r --out-dir ".\decrypted" --report ".\re
 - OMSI 2自带的MAN_NL_NG
 - Citybus O405 DLC* [注：仅车壳和内饰]
 - Citybus M301
-- 
-- **Darius Bode的所有作品：**
 - Citybus O305(G)
 - O405N(Hamburg Day&Night)
+- **Darius Bode的所有作品：**
 - O405N/N2/C2(Three Generation)
 - Volvo 7900H/LH(Hafencity - Hamburg Modern)
 - eCITARO(E-Bus Hamburg)* [注：只有三门版被加密，两门版(Bonus)可以直接被建模软件打开。]
