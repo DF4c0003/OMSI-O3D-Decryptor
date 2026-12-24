@@ -1,4 +1,4 @@
-# OMSI O3D 解密工具
+# OMSI O3D 解密工具 / OMSI O3D Decryptor
 
 用于恢复 OMSI / OMSI 2 `.o3d` 模型中被加扰（俗称“加密”）的顶点数据，并附带可直接在 Blender 等右手系 3D 软件中打开的 OBJ / GLB 文件。
 
