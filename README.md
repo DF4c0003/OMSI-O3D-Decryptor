@@ -153,7 +153,29 @@ python .\o3d_decrypt.py "E:\...\Model" -r --out-dir ".\decrypted" --report ".\re
 - `EN92_wagenkasten` 只是车身壳体；完整车辆还需要解密并加载其他部件（车门、车轮、内饰、玻璃等）。本工具可以批量处理它们。
 - 本工具默认不写原文件；若要替换游戏文件，请先备份。
 
+## 作者的话
+- 这是我真正让Deepseek产出的第一个“改车友好”程序，其实类似的软件早有人做过，但以付费订阅制提供。作为一个对编程和建模一窍不通的小白研究这套加密系统难如登天，但如今AI成为潮流，发展速度飞快，还有openOMSI这一开源版游戏相关读取模型的参考，自制一个工具显然更加经济实惠。这个小工具花费了大约8块大洋的额度，相较于其他作者动辄5美元一个月以上档位才能获取的工具，性价比高下立判。而对于我和我的朋友来说其实际价值远高于这8块钱的用量。以前我们心血来潮，看到别人用原版车修改的NL232 CNG很眼红，萌生了魔改EN92的想法，却因为模型加密望而却步，后来一些作者推出了付费订阅专属的工具，可惜因为付款困难，破解网站需求低等种种原因至今仍未被玩家泄露，还是专属于少部分人，制作这个补丁不仅方便了我和我的好友，还方便了广大因为模型导入直接爆开，红球打不开的想让这些车变得更好的玩家。
+
+
 ## 参考
 
 - openOMSI 项目及 `docs/FORMATS.md`：<https://github.com/openOMSI-org/openOMSI>
 - Blender-O3D-IO（O3D 格式与 UV 约定参考）：<https://github.com/space928/Blender-O3D-IO-Public>
+
+## 附录：使用“加密模型”技术的代表车型
+- OMSI 2自带的MAN_NL_NG
+- Citybus O405 DLC* [注：仅车壳和内饰]
+- Citybus M301
+- 
+- **Darius Bode的所有作品：**
+- Citybus O305(G)
+- O405N(Hamburg Day&Night)
+- O405N/N2/C2(Three Generation)
+- Volvo 7900H/LH(Hafencity - Hamburg Modern)
+- eCITARO(E-Bus Hamburg)* [注：只有三门版被加密，两门版(Bonus)可以直接被建模软件打开。]
+- eCITARO G(Hamburg Linie 20)
+- Citaro I(Mallorca/Cologne?)
+- New Flyer D40LF/D60LF(Chicago Downtown)
+- C2系列(Wuppertal/Rheinhausen/Hamburg Buspaket等)
+- VANHOOL A330/AGG300(Doppelgelenkbus AGG 300)
+  
