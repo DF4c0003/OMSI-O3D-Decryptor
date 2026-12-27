@@ -1,69 +1,89 @@
 {
+  "branch": {
+    "name": "OMSI 12TM Decryptor",
+    "version": "1.2.0-12tm",
+    "base": "omsi_o3d_decryptor v1.1.1"
+  },
   "target": {
-    "source_path": "E:\\SteamLibrary\\steamapps\\common\\OMSI 2\\Vehicles\\MAN_NL_NG\\Model\\EN92\\EN92_wagenkasten.o3d",
-    "file_size": 242508,
-    "sha256_before": "2632fc681cea4adfe40c4c055dd97bcdc13b2abbb768e72bc7ce94e1205a053e",
-    "sha256_after": "bdc479b41c1a81be0190005359dc8be2489eafb952a0e0c41f3ca71fd822fced",
-    "changed_bytes": 61904,
+    "source_path": "E:\\SteamLibrary\\steamapps\\common\\OMSI 2\\Vehicles\\1_Yutong_C12_Pro\\Model\\fPgpmrhOhwwRhbzW.12tm",
+    "file_size": 2449448,
+    "sha256_before": "037c28ac893c8083a705f38f79677466c1077f5bd3b27b4cdd547c25ff8c9f4d",
+    "sha256_after": "4cff05b5d955a368c2841e777da280862cb8c0a4ada93188c2a0cfda578904dc",
+    "changed_bytes": 560304,
     "changed_regions": [
-      "offset 0x04..0x07: encryption key 0x00000000 -> 0xFFFFFFFF",
-      "offset 0x0D..0x2F4CC: 6054 个顶点改为规范明文顶点"
+      "header key bytes 0x04..0x07",
+      "vertex block only"
     ],
     "before": {
-      "version": 5,
-      "flags": 2,
-      "flag_bits": {"long_triangle_indices": false, "alt_encryption_seed": true},
-      "key": "0x00000000",
+      "version": 7,
+      "flags": 0,
+      "key": "0x2856201D",
       "scrambled": true,
-      "vertex_count": 6054,
-      "triangle_count": 6073,
-      "material_count": 2
+      "vertex_count": 62089,
+      "triangle_count": 57776,
+      "material_count": 1,
+      "bone_count": 1,
+      "transform_offset": 8,
+      "section_order": [
+        "0x79",
+        "0x17",
+        "0x49",
+        "0x26",
+        "0x54"
+      ]
     },
     "after": {
-      "version": 5,
-      "flags": 2,
-      "flag_bits": {"long_triangle_indices": false, "alt_encryption_seed": true},
+      "version": 7,
+      "flags": 0,
       "key": "0xFFFFFFFF",
-      "scrambled": false,
-      "vertex_count": 6054,
-      "triangle_count": 6073,
-      "material_count": 2
+      "scrambled": false
     },
-    "algorithm": {
-      "seed_mode": "key_zero_alt",
-      "fixed_seed": 304,
-      "vertex_count_mod_65000": 6054,
-      "state_modulus": 8000
-    }
+    "decrypted_bbox_min": [
+      -1.2341320514678955,
+      0.5930539965629578,
+      -6.1726298332214355
+    ],
+    "decrypted_bbox_max": [
+      1.356207013130188,
+      3.949960947036743,
+      6.258114814758301
+    ],
+    "face_normal_abs_dot_median": 0.9846760034561157,
+    "independent_o3d_crypto_max_abs_diff": 0.0
   },
-  "reference_compare": {
-    "reference": "openOMSI 0.3.64, --export-glb on MAN_EN92_main.bus, mesh EN92\\EN92_wagenkasten.o3d",
-    "bijective_vertex_match": true,
-    "vertex_count": 6054,
-    "triangle_count": 6073,
-    "max_position_difference": 0.0,
-    "max_normal_difference": 1.1920928955078125e-07,
-    "max_uv_difference": 0.0,
-    "triangle_geometry_sets_equal": true,
-    "note": "参考 GLB 导出器翻转了 Z 轴并反转绕序；比对时已先还原该变换。法线差异为 float32 末位舍入。"
-  },
-  "orientation_check": {
-    "decrypted_o3d_face_normal_vs_vertex_normal_median": 0.9894456499985056,
-    "decrypted_o3d_negative_dot_triangles": 0,
-    "roof_outward_normal": "+Y (O3D); +Z in Blender after standard import",
-    "floor_outward_normal": "-Y (O3D)",
-    "front_outward_normal": "+Z (O3D)",
-    "mirrored_obj_face_normal_vs_vertex_normal_median": 0.9894456499985056,
-    "mirrored_obj_negative_dot_triangles": 0,
-    "note": "镜像导出 OBJ 时已同时反转三角形绕序，面法线与顶点法线仍全部同向；朝向检查为朝外。Blender 中看到网格线穿过车顶且能看见内部，是开启了‘透视/X-Ray’(Alt+Z) 模式，并非法线反向。"
-  },
-  "batch_scan": {
-    "scope": "E:\\SteamLibrary\\steamapps\\common\\OMSI 2\\Vehicles\\MAN_NL_NG\\Model 下全部 726 个 .o3d",
-    "encrypted_o3d_found": 325,
-    "decrypted_without_error": 325,
-    "legacy_v1_v3_unchanged": 401,
+  "scan": {
+    "root": "E:\\SteamLibrary\\steamapps\\common\\OMSI 2\\Vehicles\\1_Yutong_C12_Pro\\Model",
+    "files": 2555,
+    "total_bytes": 178238762,
+    "all_versions": [
+      7
+    ],
+    "flags": {
+      "0": 2552,
+      "3": 3
+    },
+    "first_section": {
+      "0x79": 2501,
+      "0x17": 54
+    },
+    "section_orders": {
+      "0x79,0x17,0x49,0x26,0x54": 2501,
+      "0x17,0x49,0x26,0x79,0x54": 54
+    },
+    "distinct_keys": 2555,
+    "decrypted_without_error": 2555,
     "errors": 0,
-    "normal_vs_face_median_abs": 0.967,
-    "note": "该目录的 325 个加密文件均为 version 5/7、key=0x00000000（其中 9 个 flags=2，316 个 flags=0）；解密均成功且只改动 key 字段和顶点区。"
+    "geometry_abs_dot_median_of_medians": 0.9878,
+    "geometry_abs_dot_min": 0.3335,
+    "files_with_abs_dot_median_below_0.5": 2
+  },
+  "legacy_regression": {
+    "scope": "Vehicles/MAN_NL_NG/Model all 726 .o3d",
+    "result": {
+      "decrypted": 325,
+      "legacy_plain": 401,
+      "errors": 0
+    },
+    "note": "Greedy section-order parser preserves existing O3D support."
   }
 }

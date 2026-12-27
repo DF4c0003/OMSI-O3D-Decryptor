@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""OMSI O3D 顶点加扰（俗称“加密”）解密与 OBJ 导出工具。
+"""OMSI 12TM / O3D 顶点加扰（俗称“加密”）解密与 OBJ 导出工具（12TM 分支）。
 
-支持 O3D v4-v7 的顶点解扰，也支持 v1-v3 和 key=0xFFFFFFFF 的普通模型。
+专用于 1_Yutong_C12_Pro 等使用 `.12tm` 扩展名的 O3D v7 模型：
+  * 非零 32 位加密 key（每个文件不同，如 0x2856201D）
+  * 变换矩阵 0x79 排在顶点块之前的非标准区块顺序
+  * 顶点/三角形/材质/骨骼任意顺序，flags & 1 长三角形、flags & 2 替代种子
+也继续兼容普通 O3D v1-v7 文件。
 核心算法用纯 Python 标准库实现，不依赖 Blender 或其他第三方程序。
 
 用法示例：
-    python o3d_decrypt.py EN92_wagenkasten.o3d -o EN92_wagenkasten.decrypted.o3d
-    python o3d_decrypt.py EN92_wagenkasten.decrypted.o3d --obj
-    python o3d_decrypt.py "E:\\...\\Model" -r --out-dir decrypted --obj
+    python o3d_decrypt.py fPgpmrhOhwwRhbzW.12tm -o fPgpmrhOhwwRhbzW.decrypted.o3d
+    python o3d_decrypt.py "E:\\...\\1_Yutong_C12_Pro\\Model" -r --out-dir decrypted
 """
 
 from __future__ import annotations
@@ -27,8 +30,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
-TOOL_NAME = "OMSI O3D Decryptor"
-TOOL_VERSION = "1.1.1"
+TOOL_NAME = "OMSI 12TM Decryptor"
+TOOL_VERSION = "1.2.0-12tm"
+
+# 本分支处理 .12tm，同时兼容普通 .o3d（输出统一为明文 .o3d）
+MODEL_SUFFIXES = (".12tm", ".o3d")
 
 O3D_MAGIC = b"\x84\x19"
 KEY_NONE = 0xFFFFFFFF
@@ -144,35 +150,6 @@ def parse_header(data: bytes) -> O3DHeader:
     return O3DHeader(version=version, flags=flags, key=key, extended=True)
 
 
-def locate_vertex_block(data: bytes, header: O3DHeader) -> VertexBlock:
-    """定位开头的顶点块（标准 O3D 写入器的第一段）。"""
-    tag_offset = 8 if header.extended else 3
-    if tag_offset >= len(data):
-        raise O3DError("O3D 文件在顶点块之前就结束了")
-    if data[tag_offset] != VERTEX_TAG:
-        raise O3DError(
-            f"意外的区块标记 0x{data[tag_offset]:02X}（期望顶点块 0x17，"
-            f"位于偏移 0x{tag_offset:X}）；此 O3D 的区块顺序不受支持"
-        )
-    if header.long_headers:
-        if tag_offset + 5 > len(data):
-            raise O3DError("顶点数量字段不完整")
-        count = struct.unpack_from("<I", data, tag_offset + 1)[0]
-        data_offset = tag_offset + 5
-    else:
-        if tag_offset + 3 > len(data):
-            raise O3DError("顶点数量字段不完整")
-        count = struct.unpack_from("<H", data, tag_offset + 1)[0]
-        data_offset = tag_offset + 3
-    end_offset = data_offset + count * VERTEX_SIZE
-    if end_offset > len(data):
-        raise O3DError(
-            f"顶点区越界：声明 {count} 个顶点，需要到偏移 0x{end_offset:X}，"
-            f"但文件只有 0x{len(data):X} 字节"
-        )
-    return VertexBlock(tag_offset, data_offset, count, end_offset)
-
-
 def _decode_name(raw: bytes) -> str:
     raw = raw.split(b"\x00", 1)[0]
     try:
@@ -224,10 +201,145 @@ def _parse_materials(data: bytes, offset: int) -> Tuple[List[Dict[str, Any]], Op
     return [], None
 
 
+def _parse_bones(data: bytes, offset: int, header: O3DHeader) -> Tuple[int, Optional[int]]:
+    """解析 0x54 骨骼块。骨骼列表的条目数在 v4+ 仍是 u16。"""
+    if offset + 3 > len(data) or data[offset] != BONE_TAG:
+        return 0, None
+    count = struct.unpack_from("<H", data, offset + 1)[0]
+    pos = offset + 3
+    weight_size = 8 if header.long_triangle_indices else 6
+    for _ in range(count):
+        if pos >= len(data):
+            return 0, None
+        name_len = data[pos]
+        pos += 1
+        if pos + name_len + 2 > len(data):
+            return 0, None
+        pos += name_len
+        n_weights = struct.unpack_from("<H", data, pos)[0]
+        pos += 2
+        if pos + n_weights * weight_size > len(data):
+            return 0, None
+        pos += n_weights * weight_size
+    return count, pos
+
+
+def _parse_sections(data: bytes, header: O3DHeader) -> Dict[str, Any]:
+    """按任意顺序遍历全部 O3D 区块（12TM 的 0x79 变换块就在顶点块之前）。"""
+    pos = 8 if header.extended else 3
+    if pos > len(data):
+        raise O3DError("O3D 区块开始位置超出文件末尾")
+    vertex_blocks: List[VertexBlock] = []
+    triangle_count: Optional[int] = None
+    triangle_data_offset: Optional[int] = None
+    materials: List[Dict[str, Any]] = []
+    material_data_offset: Optional[int] = None
+    bone_count = 0
+    transform_offset: Optional[int] = None
+    sections: List[Dict[str, int]] = []
+
+    while pos < len(data):
+        tag_offset = pos
+        tag = data[pos]
+        pos += 1
+
+        if tag == VERTEX_TAG:
+            if header.long_headers:
+                if pos + 4 > len(data):
+                    raise O3DError(f"顶点数量字段不完整（偏移 0x{tag_offset:X}）")
+                count = struct.unpack_from("<I", data, pos)[0]
+                pos += 4
+            else:
+                if pos + 2 > len(data):
+                    raise O3DError(f"顶点数量字段不完整（偏移 0x{tag_offset:X}）")
+                count = struct.unpack_from("<H", data, pos)[0]
+                pos += 2
+            data_offset = pos
+            end_offset = data_offset + count * VERTEX_SIZE
+            if end_offset > len(data):
+                raise O3DError(
+                    f"顶点区越界：声明 {count} 个顶点，区块位于偏移 0x{tag_offset:X}，"
+                    f"需要到 0x{end_offset:X}，但文件只有 0x{len(data):X} 字节"
+                )
+            vertex_blocks.append(VertexBlock(tag_offset, data_offset, count, end_offset))
+            pos = end_offset
+
+        elif tag == TRIANGLE_TAG:
+            if header.long_headers:
+                if pos + 4 > len(data):
+                    raise O3DError(f"三角形数量字段不完整（偏移 0x{tag_offset:X}）")
+                count = struct.unpack_from("<I", data, pos)[0]
+                pos += 4
+            else:
+                if pos + 2 > len(data):
+                    raise O3DError(f"三角形数量字段不完整（偏移 0x{tag_offset:X}）")
+                count = struct.unpack_from("<H", data, pos)[0]
+                pos += 2
+            triangle_count = count
+            triangle_data_offset = pos
+            stride = 14 if header.long_triangle_indices else 8
+            end_offset = pos + count * stride
+            if end_offset > len(data):
+                raise O3DError(
+                    f"三角形区越界：声明 {count} 个三角形，区块位于偏移 0x{tag_offset:X}，"
+                    f"需要到 0x{end_offset:X}，但文件只有 0x{len(data):X} 字节"
+                )
+            pos = end_offset
+
+        elif tag == MATERIAL_TAG:
+            mats, end_pos = _parse_materials(data, tag_offset)
+            if end_pos is None:
+                raise O3DError(f"材质块解析失败（偏移 0x{tag_offset:X}）")
+            materials = mats
+            material_data_offset = tag_offset
+            pos = end_pos
+
+        elif tag == BONE_TAG:
+            bones, end_pos = _parse_bones(data, tag_offset, header)
+            if end_pos is None:
+                raise O3DError(f"骨骼块解析失败（偏移 0x{tag_offset:X}）")
+            bone_count += bones
+            pos = end_pos
+
+        elif tag == TRANSFORM_TAG:
+            if pos + 64 > len(data):
+                raise O3DError(f"变换矩阵不完整（偏移 0x{tag_offset:X}）")
+            transform_offset = tag_offset
+            pos += 64
+
+        else:
+            raise O3DError(f"未知区块标记 0x{tag:02X}（偏移 0x{tag_offset:X}）")
+
+        sections.append({"tag": tag, "tag_offset": tag_offset, "end_offset": pos})
+
+    if not vertex_blocks:
+        raise O3DError("没有找到顶点数据块（0x17）")
+    if len(vertex_blocks) > 1:
+        raise O3DError("发现多个顶点数据块，本分支当前只支持单顶点块模型")
+    if pos != len(data):
+        raise O3DError("区块遍历未在文件末尾正常结束")
+    return {
+        "vertex_block": vertex_blocks[0],
+        "sections": sections,
+        "triangle_count": triangle_count,
+        "triangle_data_offset": triangle_data_offset,
+        "materials": materials,
+        "material_data_offset": material_data_offset,
+        "bone_count": bone_count,
+        "transform_offset": transform_offset,
+    }
+
+
+def locate_vertex_block(data: bytes, header: O3DHeader) -> VertexBlock:
+    """定位顶点块；不要求顶点块在文件开头（兼容 12TM 的变换块在前）。"""
+    return _parse_sections(data, header)["vertex_block"]
+
+
 def inspect_data(data: bytes) -> Tuple[O3DHeader, VertexBlock, Dict[str, Any]]:
-    """读取头部、顶点块以及后续的三角形/材质统计（尽量宽容）。"""
+    """读取头部、任意顺序的全部区块及三角形/材质统计。"""
     header = parse_header(data)
-    vb = locate_vertex_block(data, header)
+    parsed = _parse_sections(data, header)
+    vb: VertexBlock = parsed["vertex_block"]
     info: Dict[str, Any] = {
         "file_size": len(data),
         "version": header.version,
@@ -241,40 +353,17 @@ def inspect_data(data: bytes) -> Tuple[O3DHeader, VertexBlock, Dict[str, Any]]:
         "vertex_count": vb.count,
         "vertex_tag_offset": vb.tag_offset,
         "vertex_data_offset": vb.data_offset,
-        "triangle_count": None,
-        "material_count": None,
-        "materials": [],
+        "vertex_end_offset": vb.end_offset,
+        "section_order": [f"0x{s['tag']:02X}" for s in parsed["sections"]],
+        "section_order_hex": [s["tag"] for s in parsed["sections"]],
+        "triangle_count": parsed["triangle_count"],
+        "triangle_data_offset": parsed["triangle_data_offset"],
+        "material_count": len(parsed["materials"]) if parsed["materials"] else None,
+        "materials": parsed["materials"],
+        "material_data_offset": parsed["material_data_offset"],
+        "bone_count": parsed["bone_count"],
+        "transform_offset": parsed["transform_offset"],
     }
-
-    pos = vb.end_offset
-    if pos < len(data) and data[pos] == TRIANGLE_TAG:
-        if header.long_headers:
-            if pos + 5 <= len(data):
-                tri_count = struct.unpack_from("<I", data, pos + 1)[0]
-                tri_data_offset = pos + 5
-                stride = 14 if header.long_triangle_indices else 8
-                tri_end = tri_data_offset + tri_count * stride
-                if tri_end <= len(data):
-                    info["triangle_count"] = tri_count
-                    info["triangle_data_offset"] = tri_data_offset
-                    pos = tri_end
-        else:
-            if pos + 3 <= len(data):
-                tri_count = struct.unpack_from("<H", data, pos + 1)[0]
-                tri_data_offset = pos + 3
-                stride = 14 if header.long_triangle_indices else 8
-                tri_end = tri_data_offset + tri_count * stride
-                if tri_end <= len(data):
-                    info["triangle_count"] = tri_count
-                    info["triangle_data_offset"] = tri_data_offset
-                    pos = tri_end
-
-    if info["triangle_count"] is not None and pos < len(data) and data[pos] == MATERIAL_TAG:
-        materials, end_pos = _parse_materials(data, pos)
-        if materials:
-            info["materials"] = materials
-            info["material_count"] = len(materials)
-            info["material_data_offset"] = pos
     return header, vb, info
 
 
@@ -851,6 +940,8 @@ def _make_record(
         "vertex_count": result.vertex_count,
         "triangle_count": result.info_before.get("triangle_count"),
         "material_count": result.info_before.get("material_count"),
+        "bone_count": result.info_before.get("bone_count"),
+        "section_order": result.info_before.get("section_order"),
         "stats": result.stats,
     }
     if output_path is not None and output_path.exists():
@@ -894,8 +985,7 @@ def _collect_jobs(args: argparse.Namespace) -> List[Tuple[Path, Path]]:
         out_dir = out_dir_opt or out_opt or (Path.cwd() / "decrypted")
 
     out_dir = Path(out_dir)
-    # 保持目录输入的相对层级，避免不同模型文件夹里同名 .o3d 相撞。
-    used: set = set()
+    # 保持目录输入的相对层级，避免不同模型文件夹里同名文件相撞。
     for src in path_inputs:
         base = src.name
         rel = Path(base)
@@ -904,7 +994,7 @@ def _collect_jobs(args: argparse.Namespace) -> List[Tuple[Path, Path]]:
 
     for d in dir_inputs:
         iterator = d.rglob("*") if args.recursive else d.glob("*")
-        files = sorted(p for p in iterator if p.is_file() and p.suffix.lower() == ".o3d")
+        files = sorted(p for p in iterator if p.is_file() and p.suffix.lower() in MODEL_SUFFIXES)
         for src in files:
             rel = src.relative_to(d)
             dst = out_dir / rel.with_name(rel.stem + ".decrypted.o3d")
@@ -962,7 +1052,7 @@ def run_cli(args: argparse.Namespace) -> int:
         print(f"错误：{exc}", file=sys.stderr)
         return 2
     if not jobs:
-        print("没有找到 .o3d 文件。", file=sys.stderr)
+        print("没有找到 .12tm / .o3d 文件。", file=sys.stderr)
         return 1
 
     any_errors = False
@@ -1022,9 +1112,9 @@ def run_cli(args: argparse.Namespace) -> int:
 def build_arg_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="o3d_decrypt.py",
-        description="OMSI O3D 顶点加扰解密工具（纯 Python，支持批量与 OBJ 导出）",
+        description="OMSI 12TM / O3D 顶点加扰解密工具（12TM 分支，纯 Python，支持批量与 OBJ 导出）",
     )
-    p.add_argument("inputs", nargs="*", help="一个或多个 .o3d 文件，或包含 .o3d 的文件夹")
+    p.add_argument("inputs", nargs="*", help="一个或多个 .12tm / .o3d 文件，或包含模型的文件夹")
     p.add_argument("-o", "--output", help="单个文件的输出路径；批量时为输出文件夹")
     p.add_argument("--out-dir", help="批量输出文件夹（默认 ./decrypted）")
     p.add_argument("-r", "--recursive", action="store_true", help="递归处理输入文件夹里的子文件夹")

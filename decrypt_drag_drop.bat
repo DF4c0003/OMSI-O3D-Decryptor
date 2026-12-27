@@ -8,7 +8,7 @@ set "GUI=0"
 if "%~1"=="" set "GUI=1"
 if "%GUI%"=="1" goto :gui
 
-echo OMSI O3D Decryptor - drag-and-drop mode
+echo OMSI 12TM Decryptor (O3D branch) - drag-and-drop mode
 where py >nul 2>nul
 if not errorlevel 1 (
     py -3 "%HERE%o3d_decrypt.py" %* --out-dir "%HERE%decrypted" --overwrite

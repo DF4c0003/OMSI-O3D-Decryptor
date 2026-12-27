@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""OMSI O3D 解密工具 — Tkinter 图形界面。
+"""OMSI 12TM 解密工具（O3D 分支）— Tkinter 图形界面。
 
-无需安装第三方包。可双击 run_gui.bat 启动；也可把 .o3d 文件/文件夹作为
-命令行参数传给本脚本（Windows 的 Python 关联通常会把拖入的文件作为参数）。
+无需安装第三方包。可双击 run_gui.bat 启动；也可把 .12tm 文件/文件夹作为
+命令行参数传给本脚本。专用于 .12tm（O3D v7 非零 key、变换块前置），
+同时兼容普通 .o3d 文件。
 """
 
 from __future__ import annotations
@@ -22,7 +23,7 @@ from tkinter import filedialog, messagebox, ttk
 
 try:
     from o3d_decrypt import (
-        TOOL_VERSION, O3DError, decrypt_bytes, export_obj, find_texture_dir,
+        MODEL_SUFFIXES, TOOL_VERSION, O3DError, decrypt_bytes, export_obj, find_texture_dir,
     )
 except ImportError as exc:  # 双击时最常见的错误：脚本没和 o3d_decrypt.py 放在一起
     root = tk.Tk()
@@ -82,8 +83,8 @@ def expand_inputs(items: List[Path], recursive: bool = True) -> List[Path]:
             continue
         if item.is_dir():
             iterator = item.rglob("*") if recursive else item.glob("*")
-            candidates = sorted(p for p in iterator if p.is_file() and p.suffix.lower() == ".o3d")
-        elif item.is_file() and item.suffix.lower() == ".o3d":
+            candidates = sorted(p for p in iterator if p.is_file() and p.suffix.lower() in MODEL_SUFFIXES)
+        elif item.is_file() and item.suffix.lower() in MODEL_SUFFIXES:
             candidates = [item]
         else:
             continue
@@ -98,16 +99,16 @@ def expand_inputs(items: List[Path], recursive: bool = True) -> List[Path]:
 class O3DGui:
     def __init__(self, root: tk.Tk, initial_items: List[str]):
         self.root = root
-        self.root.title(f"OMSI O3D 解密工具  v{TOOL_VERSION}")
+        self.root.title(f"OMSI 12TM 解密工具  v{TOOL_VERSION}")
         self.root.geometry("900x680")
         self.root.minsize(760, 560)
         self.items: List[Path] = []
         self.queue: "queue.Queue[tuple]" = queue.Queue()
         self.worker: Optional[threading.Thread] = None
         self.output_dir_var = tk.StringVar(value=str(default_output_dir()))
-        self.obj_var = tk.BooleanVar(value=True)
+        self.obj_var = tk.BooleanVar(value=False)
         self.recursive_var = tk.BooleanVar(value=True)
-        self.status_var = tk.StringVar(value="请选择 .o3d 文件或包含模型的文件夹。")
+        self.status_var = tk.StringVar(value="请选择 .12tm 文件或包含模型的文件夹。")
         self._build_ui()
         if initial_items:
             self._add_paths([Path(x) for x in initial_items])
@@ -128,12 +129,12 @@ class O3DGui:
 
         header = ttk.Frame(outer)
         header.pack(fill="x")
-        ttk.Label(header, text="OMSI O3D 解密工具", font=("Microsoft YaHei UI", 17, "bold")).pack(side="left")
+        ttk.Label(header, text="OMSI 12TM 解密工具 · O3D 分支", font=("Microsoft YaHei UI", 17, "bold")).pack(side="left")
         ttk.Label(header, text=f"  v{TOOL_VERSION}", foreground="#666").pack(side="left", anchor="s", pady=(6, 0))
 
         ttk.Label(
             outer,
-            text="把 OMSI 的 .o3d 模型（例如 EN92_wagenkasten.o3d）恢复为未加扰的明文 O3D。原文件不会被修改。",
+            text="专用于 .12tm 模型（O3D v7、非零 key、变换块前置，例如 Yutong C12 Pro），同时兼容普通 .o3d。恢复为明文 .o3d，原文件不变。",
             wraplength=840, foreground="#333",
         ).pack(fill="x", pady=(6, 8))
 
@@ -154,7 +155,7 @@ class O3DGui:
         ttk.Button(btns, text="添加文件夹…", command=self._add_folder).pack(side="left", padx=(6, 0))
         ttk.Button(btns, text="移除所选", command=self._remove_selected).pack(side="left", padx=(6, 0))
         ttk.Button(btns, text="清空列表", command=self._clear).pack(side="left", padx=(6, 0))
-        self.count_label = ttk.Label(btns, text="0 个文件", foreground="#666")
+        self.count_label = ttk.Label(btns, text="0 个模型待处理", foreground="#666")
         self.count_label.pack(side="right")
 
         out_frame = ttk.LabelFrame(outer, text="输出位置", padding=8)
@@ -166,7 +167,7 @@ class O3DGui:
         opts = ttk.Frame(outer)
         opts.pack(fill="x", pady=(0, 6))
         ttk.Checkbutton(
-            opts, text="同时导出 OBJ + MTL（生成可在 Blender 等软件打开的模型，并自动查找/复制贴图）",
+            opts, text="同时导出 OBJ + MTL（可选；12TM 内嵌材质多为占位贴图，一般只看几何时不用勾）",
             variable=self.obj_var,
         ).pack(anchor="w")
         ttk.Checkbutton(opts, text="添加文件夹时包含子文件夹", variable=self.recursive_var).pack(anchor="w", pady=(3, 0))
@@ -194,12 +195,16 @@ class O3DGui:
 
     # ---- 文件列表 ----
     def _add_files(self) -> None:
-        paths = filedialog.askopenfilenames(title="选择 OMSI .o3d 文件", filetypes=[("OMSI O3D", "*.o3d"), ("所有文件", "*.*")])
+        paths = filedialog.askopenfilenames(
+            title="选择 OMSI .12tm / .o3d 文件",
+            filetypes=[("OMSI 12TM / O3D 模型", "*.12tm *.o3d"), ("12TM 模型", "*.12tm"),
+                       ("OMSI O3D", "*.o3d"), ("所有文件", "*.*")],
+        )
         if paths:
             self._add_paths([Path(x) for x in paths])
 
     def _add_folder(self) -> None:
-        folder = filedialog.askdirectory(title="选择包含 .o3d 的文件夹", mustexist=True)
+        folder = filedialog.askdirectory(title="选择包含 .12tm / .o3d 的文件夹", mustexist=True)
         if folder:
             self._add_paths([Path(folder)])
 
@@ -216,15 +221,15 @@ class O3DGui:
             added += 1
         if added:
             self._refresh_list()
-            self._log(f"添加了 {added} 个 .o3d 文件。")
+            self._log(f"添加了 {added} 个 .12tm / .o3d 文件。")
         elif paths:
-            self._log("没有找到可添加的 .o3d 文件（或已在列表中）。")
+            self._log("没有找到可添加的 .12tm / .o3d 文件（或已在列表中）。")
 
     def _refresh_list(self) -> None:
         self.listbox.delete(0, "end")
         for p in self.items:
             self.listbox.insert("end", str(p))
-        self.count_label.config(text=f"{len(self.items)} 个 .o3d 待处理")
+        self.count_label.config(text=f"{len(self.items)} 个模型待处理")
 
     def _remove_selected(self) -> None:
         for idx in reversed(self.listbox.curselection()):
@@ -270,13 +275,13 @@ class O3DGui:
     def _start(self) -> None:
         if self.worker and self.worker.is_alive():
             return
-        # 列表现在只保存 .o3d 文件；这里仍兼容旧状态中可能残留的文件夹条目。
+        # 列表现在只保存模型文件；这里仍兼容旧状态中可能残留的文件夹条目。
         files = expand_inputs(self.items, recursive=True)
         if len(files) != len(self.items):
             self.items = files
             self._refresh_list()
         if not files:
-            messagebox.showinfo("没有模型", "请先添加 .o3d 文件，或包含 .o3d 的文件夹。")
+            messagebox.showinfo("没有模型", "请先添加 .12tm / .o3d 文件，或包含模型的文件夹。")
             return
         out_dir = Path(self.output_dir_var.get().strip() or str(default_output_dir())).expanduser()
         try:
